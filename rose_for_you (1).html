@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A rose for you</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; overflow: hidden; color: #f8e9ee;
+    background: radial-gradient(ellipse at 50% 42%, #180a12 0%, #08070b 48%, #020205 100%);
+    font-family: Georgia, serif;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .panel {
+    position: fixed; z-index: 2; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); width: min(92vw, 430px);
+    padding: 14px; border: 1px solid #ffffff24; border-radius: 18px;
+    background: #09070bd9; backdrop-filter: blur(12px);
+    box-shadow: 0 8px 35px #0009;
+  }
+  .panel h1 { margin: 0 0 10px; text-align: center; font-size: 19px; font-weight: normal; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  input {
+    min-width: 0; width: 100%; padding: 10px; border-radius: 10px;
+    border: 1px solid #ffffff30; background: #ffffff0c; color: white; font-size: 14px;
+  }
+  input::placeholder { color: #c6aab5; }
+  .message { grid-column: 1 / -1; }
+  button {
+    width: 100%; margin-top: 9px; padding: 11px; border: 0; border-radius: 11px;
+    color: #210b15; background: linear-gradient(110deg, #f5b4c7, #d96b91);
+    font-weight: bold; font-size: 14px;
+  }
+  .hint { margin: 8px 2px 0; text-align: center; color: #bba8b0; font: 11px/1.4 Arial, sans-serif; }
+  .signature {
+    position: fixed; z-index: 1; top: 7%; width: 100%; text-align: center;
+    color: #f2c5d3; font-size: clamp(16px, 4vw, 23px); letter-spacing: .04em;
+    text-shadow: 0 0 16px #ff6e9d88; padding: 0 12px;
+  }
+  @media (max-height: 650px) { .panel { bottom: 8px; padding: 9px; } .panel h1 { margin-bottom: 6px; } }
+</style>
+</head>
+<body>
+<canvas id="rose"></canvas>
+<div class="signature" id="headline">A little rose, just for you</div>
+<section class="panel">
+  <h1>Send someone a little rose 🌹</h1>
+  <div class="fields">
+    <input id="to" placeholder="Their name" maxlength="35">
+    <input id="from" placeholder="Your name" maxlength="35">
+    <input class="message" id="msg" placeholder="Write a little message..." maxlength="90">
+  </div>
+  <button id="share">Create my rose link</button>
+  <p class="hint" id="hint">Fill it in, then create a personal link to share.</p>
+</section>
+<script>
+(() => {
+  const canvas = document.getElementById('rose');
+  const ctx = canvas.getContext('2d');
+  const off = document.createElement('canvas');
+  const mask = off.getContext('2d');
+  let W, H, points = [], start = performance.now(), petals = [];
+
+  const params = new URLSearchParams(location.search);
+  const to = document.getElementById('to'), from = document.getElementById('from'), msg = document.getElementById('msg');
+  to.value = params.get('to') || '';
+  from.value = params.get('from') || '';
+  msg.value = params.get('msg') || '';
+  const headline = document.getElementById('headline');
+  function updateHeadline() {
+    headline.textContent = to.value.trim()
+      ? `A rose blooms for ${to.value.trim()}`
+      : 'A little rose, just for you';
+  }
+  updateHeadline();
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    canvas.width = W*dpr; canvas.height = H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    off.width = Math.floor(W*0.72); off.height = Math.floor(H*0.62);
+    buildMask();
+  }
+
+  function buildMask() {
+    const w = off.width, h = off.height;
+    mask.clearRect(0,0,w,h);
+    const cx = w/2, cy = h*0.43, s = Math.min(w/360, h/410);
+    // Layered curved petals create a rose-like silhouette.
+    mask.fillStyle = '#fff';
+    function petal(x,y,rx,ry,rot) {
+      mask.save(); mask.translate(x,y); mask.rotate(rot);
+      mask.beginPath(); mask.moveTo(0,ry*.95);
+      mask.bezierCurveTo(-rx*1.25,ry*.25,-rx*.78,-ry*1.05,0,-ry);
+      mask.bezierCurveTo(rx*.88,-ry*1.05,rx*1.25,ry*.25,0,ry*.95);
+      mask.fill(); mask.restore();
+    }
+    petal(cx,cy,52*s,67*s,0);
+    petal(cx-34*s,cy+4*s,43*s,60*s,-.62);
+    petal(cx+34*s,cy+4*s,43*s,60*s,.62);
+    petal(cx-51*s,cy+28*s,39*s,48*s,-1.02);
+    petal(cx+51*s,cy+28*s,39*s,48*s,1.02);
+    petal(cx,cy+38*s,57*s,44*s,Math.PI);
+    petal(cx-22*s,cy-23*s,29*s,39*s,-.35);
+    petal(cx+22*s,cy-23*s,29*s,39*s,.35);
+    // Inner curled spiral.
+    mask.lineWidth = 13*s; mask.lineCap = 'round'; mask.strokeStyle = '#fff';
+    mask.beginPath();
+    for(let i=0;i<=90;i++){
+      const a=i/90*Math.PI*3.1, r=(3+i/90*28)*s;
+      const x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r*.82;
+      if(i===0) mask.moveTo(x,y); else mask.lineTo(x,y);
+    }
+    mask.stroke();
+    // Stem and two leaves.
+    mask.lineWidth = 7*s; mask.beginPath();
+    mask.moveTo(cx,cy+72*s); mask.bezierCurveTo(cx-4*s,cy+130*s,cx+8*s,cy+195*s,cx+2*s,cy+265*s); mask.stroke();
+    mask.beginPath(); mask.moveTo(cx,cy+164*s);
+    mask.bezierCurveTo(cx-56*s,cy+130*s,cx-81*s,cy+157*s,cx-25*s,cy+184*s);
+    mask.bezierCurveTo(cx-12*s,cy+180*s,cx-3*s,cy+173*s,cx,cy+164*s); mask.fill();
+    mask.beginPath(); mask.moveTo(cx+3*s,cy+207*s);
+    mask.bezierCurveTo(cx+53*s,cy+174*s,cx+77*s,cy+194*s,cx+21*s,cy+226*s);
+    mask.bezierCurveTo(cx+12*s,cy+219*s,cx+6*s,cy+213*s,cx+3*s,cy+207*s); mask.fill();
+
+    const data = mask.getImageData(0,0,w,h).data;
+    points = [];
+    const step = Math.max(4, Math.floor(Math.min(w,h)/105));
+    const chars = '01{}[]<>/\\*+=-:;#%&@ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    for(let y=0;y<h;y+=step) for(let x=0;x<w;x+=step) {
+      if(data[(y*w+x)*4+3] > 70) {
+        points.push({
+          x: x-w/2, y: y-h/2, ch: chars[Math.floor(Math.random()*chars.length)],
+          delay: Math.random()*2.1, seed: Math.random()*10,
+          green: y > cy+70*s
+        });
+      }
+    }
+    points.sort((a,b)=>a.delay-b.delay);
+  }
+
+  function draw(now) {
+    ctx.clearRect(0,0,W,H);
+    const elapsed=(now-start)/1000;
+    const centerX=W/2, centerY=H*.40;
+    const scale=Math.min(W/Math.max(off.width,1), H*.78/Math.max(off.height,1));
+    ctx.save(); ctx.translate(centerX,centerY); ctx.scale(scale,scale);
+    // soft glow behind the flower
+    const glow=ctx.createRadialGradient(0,-off.height*.08,4,0,0,off.height*.45);
+    glow.addColorStop(0,'#c52b5b20'); glow.addColorStop(1,'#c52b5b00');
+    ctx.fillStyle=glow; ctx.fillRect(-off.width,-off.height,off.width*2,off.height*2);
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    const fontSize=Math.max(7,Math.min(11,off.width/42));
+    ctx.font=`${fontSize}px monospace`;
+    for(const p of points) {
+      const visible=Math.min(1,Math.max(0,(elapsed-p.delay)/.75));
+      if(!visible) continue;
+      const shimmer=.65+.35*Math.sin(now*.002+p.seed);
+      ctx.globalAlpha=visible*shimmer;
+      ctx.fillStyle=p.green ? '#83c99a' : (p.seed>5 ? '#ff9ab8' : '#e86d91');
+      ctx.shadowColor=p.green ? '#55d58a' : '#ff477d';
+      ctx.shadowBlur=visible*7;
+      ctx.fillText(p.ch,p.x,p.y);
+    }
+    ctx.restore();
+    ctx.globalAlpha=1; ctx.shadowBlur=0;
+    // drifting glowing petals
+    if(Math.random()<.035 && petals.length<22) petals.push({x:Math.random()*W,y:-10,v:0.5+Math.random()*1.1,a:Math.random()*6.28,s:2+Math.random()*3});
+    petals=petals.filter(p=>p.y<H+20);
+    for(const p of petals) {
+      p.y+=p.v; p.x+=Math.sin(now*.001+p.a)*.45;
+      ctx.fillStyle='#f18aa8'; ctx.globalAlpha=.45;
+      ctx.beginPath(); ctx.ellipse(p.x,p.y,p.s,p.s*1.7,p.a,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    requestAnimationFrame(draw);
+  }
+
+  document.getElementById('share').addEventListener('click', async () => {
+    updateHeadline();
+    const url=new URL(location.href);
+    url.search='';
+    if(to.value.trim()) url.searchParams.set('to',to.value.trim());
+    if(from.value.trim()) url.searchParams.set('from',from.value.trim());
+    if(msg.value.trim()) url.searchParams.set('msg',msg.value.trim());
+    const link=url.toString();
+    const hint=document.getElementById('hint');
+    try {
+      await navigator.clipboard.writeText(link);
+      hint.textContent='Your personal link was copied! Send it to them 🌹';
+    } catch(e) {
+      hint.textContent='Copy this link from the address bar after opening the hosted page: '+link;
+    }
+  });
+  addEventListener('resize',resize);
+  resize();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
